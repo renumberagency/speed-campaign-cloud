@@ -37,7 +37,9 @@ async function ensureTools() {
   const cmd = `S=$(date +%s); cd '${path.join(D, 'engine')}' && npm ci --no-audit --no-fund --ignore-scripts --loglevel=error > /tmp/cm-npm.log 2>&1; echo "$? $(( $(date +%s) - S ))" > /tmp/cm-npm.done`;
   try { spawn('bash', ['-c', cmd], { detached: true, stdio: 'ignore' }).unref(); } catch {}
 }
-const waitTools = async (max = 120) => { await ensureTools(); for (let i = 0; i < max / 2 && !npmReady(); i++) await sleep(2000); return npmReady(); };
+// גם התמונות מהתיקייה (יורדות ברקע בתחילת הריצה) - חלק מ"הכלים מוכנים"
+const restReady = () => fs.existsSync('/tmp/cm-restore.done') || !fs.existsSync('/tmp/cm-restore.json');
+const waitTools = async (max = 120) => { await ensureTools(); for (let i = 0; i < max / 2 && !(npmReady() && restReady()); i++) await sleep(2000); return npmReady(); };
 if (args.includes('--tools')) { const ok = await waitTools(180); console.log(ok ? `כלים: ${npmState()}` : 'הכלים עדיין לא מוכנים אחרי 3 דקות - עובדים בלי (טקסט, מחברים) ואומרים לו שהעיצוב יגיע בעוד כמה דקות.'); process.exit(ok ? 0 : 1); }
 
 if (check && !fs.existsSync(path.join(D, 'engine', 'lib', 'license.mjs'))) { console.log(`node ${process.version} · דפדפן: ${browser || 'אין'} · המכונה עוד לא ירדה מהשרת (יורדת עם הכרטיס של ההודעה הראשונה).`); process.exit(0); }
@@ -110,6 +112,8 @@ if (first) {
 }
 // תיקיית העסק: הריפו הוא עותק ישן. מה שנשמר בשרת (מריצות קודמות ומהמחשב) נכנס עכשיו למקום
 const restored = first ? await import('./sync.mjs').then(m => m.restore()).catch(e => ({ n: 0, error: String(e.message || e) })) : null;
+// תמונות, PDF ופונטים מהתיקייה - ברקע, בזמן שהתשובה הראשונה נכתבת
+if (restored?.rest) { try { const { spawn } = await import('node:child_process'); spawn(process.execPath, [path.join(D, 'cloud', 'sync.mjs'), '--rest'], { detached: true, stdio: 'ignore' }).unref(); } catch {} }
 const waFile = path.join(D, 'whatsapp', 'state.json');
 let st = {}; try { st = JSON.parse(fs.readFileSync(waFile, 'utf8')); } catch {}
 if ((j.messages || []).length || first) fs.writeFileSync(waFile, JSON.stringify({ ...st, paired: true, phone: j.phone || st.phone, lastIn: Date.now(), cloud: true }, null, 2));
@@ -184,7 +188,7 @@ if (first) {
     '- הוא כבר רואה "מקליד..." מהשרת - לא שולחים "קיבלתי". **שאלה = תשובה:** על שיווק, על המכונה ואיך משתמשים בה, מצב הקמפיינים, היומן - עונים ישר, קצר ובשיחה, בלי תוכנית ובלי להפעיל את הצוות. לא כל הודעה היא משימה. בקשת עבודה - מבצעים (או מציעים בשורה ושואלים). עבודה של יותר מדקה = קודם שורה אחת מה בדיוק קורה, מי עובד ומתי יגיע ("🎨 המעצב על המודעה לקורס, 4 דקות"), ובסוף התוצאה. כותבים כמו בווטסאפ: שורות קצרות עם ירידת שורה אמיתית - לא " / " בין שורות.',
     '- פעולה חיה (כסף, פרסום, שליחה ללקוחות, הדלקה, מחיקה): **מבצעים - עם אישור שלו בווטסאפ, לא "מאשרים במחשב".** השומר עוצר את הפעולה ואומר בדיוק איזו פקודה להריץ (node cloud/approve.mjs ...). היא שולחת לו בקשה עם כפתור "✅ לאשר" (או שהוא כותב "אשר"), ואז חוזרים על אותה פעולה בדיוק. במטא - אישור אחד להקמה ולהדלקה של קמפיין, עד התקציב שאושר. "כן" או "מאשר" שכתב לפני שהבקשה נשלחה לא מספיקים לשומר: אומרים לו שהבקשה בדרך ושולחים אותה.',
     '- הצוות: designer, copywriter, media-buyer, qa-checker, strategist, landing-builder, video-editor, seo (בחוקים: cm:designer וכו\' - כאן בלי cm:). תפקידים שלא תלויים זה בזה עובדים **במקביל** (כמה סוכנים באותה הודעה). בקר האיכות תמיד בסוף.',
-    `- התיקייה נשמרת: מה שנוצר או משתנה ב-clients/ נשמר בשרת (עד 2.8MB לקובץ), וריצה הבאה - או המחשב שלו - ממשיכה ממנו. ${restored ? (restored.error ? 'הפעם לא הצלחתי להוריד מהשרת את מה שנשמר - עובדים מהעותק שבתיקייה.' : `${restored.n} קבצים מריצות קודמות ומהמחשב כבר הוחזרו לתיקייה.`) : ''} סרטון גדול לא נשמר - שולחים אותו לו.`,
+    `- התיקייה נשמרת: מה שנוצר או משתנה ב-clients/ נשמר בשרת (עד 2.8MB לקובץ), וריצה הבאה - או המחשב שלו - ממשיכה ממנו. ${restored ? (restored.error ? 'הפעם לא הצלחתי להוריד מהשרת את מה שנשמר - עובדים מהעותק שבתיקייה.' : `${restored.n} קבצי טקסט מהמחשב ומריצות קודמות כבר בתיקייה.${restored.rest ? ` עוד ${restored.rest} תמונות וקבצים יורדים ברקע (חצי דקה בערך) - לפני עבודה עם תמונה מהתיקייה: node cloud/start.mjs --tools.` : ''}`) : ''} סרטון גדול לא נשמר - שולחים אותו לו.`,
     '- **מה סיכמנו:** החלטה, העדפה או אישור שלו (מה אהב, מה לא לעשות, מחיר, קהל, טון, "תמיד"/"אף פעם") - מיד שורה עם תאריך ב-clients/<slug>/agreed.md (כותרת: # מה סיכמנו). הקובץ מודפס בתחילת כל ריצה, בענן ובמחשב - כך לא שוכחים ולא מתבלבלים.',
     '- ריצה אחת עונה על כל השיחה: הודעה שמגיעה בזמן שאתה עובד מחכה לך (השרת יודע שאתה עובד). בין שלבים של עבודה ארוכה (יותר מ-3 דקות) - node cloud/start.mjs --again, כדי לא לפספס תיקון או עצירה ממנו. סוכן עובד ברקע - מחכים לו ולא מסיימים את התור באמצע (סיום תור = השרת מבין שסיימת). אחרי שענית - נשארים ערים כרבע שעה: node cloud/start.mjs --wait=450 (Bash עם timeout 600000), עד פעמיים. כך הודעה נוספת ממנו נענית תוך שניות.',
     '- חוקי הליבה למטה. שאר החוקים בקובץ .cm/rules-full.md - לפני עבודה בנושא (מטא, טיקטוק, גוגל, אתר, פרסום ברשתות, דיוור, הכלים) קוראים את הסעיף שלו. השורות של כל סעיף:');

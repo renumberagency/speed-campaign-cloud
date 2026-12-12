@@ -15,6 +15,10 @@ const read = () => { try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } 
 const write = s => fs.writeFileSync(STATE, JSON.stringify(s));
 const inside = (R, p) => { const rel = path.relative(R, p).split(path.sep).join('/'); return !rel.startsWith('..') && OK_PATH.test(rel) && !rel.split('/').some(x => x === '..' || x === '.' || !x) ? rel : ''; };
 
+// טקסטים (החלטות, התקדמות, ערכת מותג) יורדים מיד. תמונות, PDF ופונטים - ברקע (node cloud/sync.mjs --rest), כדי שהתשובה הראשונה לא תחכה
+const TEXT = /\.(md|json|txt|csv|html?|css|svg|mjs|js|ya?ml)$/i;
+export const REST_DONE = '/tmp/cm-restore.done', REST_LIST = '/tmp/cm-restore.json';
+export const restDone = () => fs.existsSync(REST_DONE) || !fs.existsSync(REST_LIST);
 export async function restore() {
   if (read()) return { n: 0, again: true };
   const t0 = Date.now();
@@ -23,15 +27,31 @@ export async function restore() {
   const l = await api('folder', {}, { timeout: 20000 });
   if (!l.ok) return { n: 0, error: String(l.message || l.status || '?') };
   const R = fs.realpathSync(D);
-  const files = (l.files || []).filter(f => inside(R, path.resolve(R, String(f.path || ''))));
+  const okFiles = (l.files || []).filter(f => inside(R, path.resolve(R, String(f.path || ''))));
+  const rest = okFiles.filter(f => !TEXT.test(f.path));
+  if (rest.length) fs.writeFileSync(REST_LIST, JSON.stringify({ t0, files: rest }));
+  const r = await download(okFiles.filter(f => TEXT.test(f.path)), t0, st);
+  write(st);
+  return { ...r, rest: rest.length };
+}
+// התמונות והקבצים הגדולים, ברקע. הזמן שלהם לפני תחילת הריצה - כך syncUp לא מעלה אותם שוב
+export async function restoreRest() {
+  let job; try { job = JSON.parse(fs.readFileSync(REST_LIST, 'utf8')); } catch { return { n: 0 }; }
+  try { return await download(job.files || [], job.t0 || Date.now(), null); }
+  finally { fs.writeFileSync(REST_DONE, String(Date.now())); }
+}
+async function download(files, t0, st) {
+  const R = fs.realpathSync(D);
   let n = 0;
   const put = (rel, g, f) => {
     const to = path.resolve(R, rel);
+    // ברקע: קובץ שהריצה כבר יצרה או שינתה באותו מקום - לא דורסים
+    if (!st) { try { if (fs.statSync(to).mtimeMs > t0) return; } catch {} }
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, Buffer.from(g.base64, 'base64'));
     const at = new Date(Math.min(Number(g.at) || Number(f.at) || t0, t0) - 1000);
     try { fs.utimesSync(to, at, at); } catch {}
-    st.up[rel] = fs.statSync(to).mtimeMs;
+    if (st) st.up[rel] = fs.statSync(to).mtimeMs;
     n++;
   };
   // הרבה קבצים בכל בקשה (עד ~3MB): תיקייה של מאות קבצים יורדת בכמה שניות
@@ -50,18 +70,10 @@ export async function restore() {
   // מה שלא ירד בבקשות הגדולות (שרת ישן, או קובץ גדול) - אחד אחד
   const rest = files.filter(f => left.has(inside(R, path.resolve(R, String(f.path || '')))));
   for (let i = 0; i < rest.length; i += 6) await Promise.all(rest.slice(i, i + 6).map(async f => {
-    const to = path.resolve(R, f.path), rel = inside(R, to);
+    const rel = inside(R, path.resolve(R, f.path));
     const g = await api('fget', { path: rel }, { timeout: 30000 });
-    if (!g.ok || typeof g.base64 !== 'string') return;
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.writeFileSync(to, Buffer.from(g.base64, 'base64'));
-    // זמן הקובץ = מתי נשמר (לפני תחילת הריצה), כדי שלא יישמר שוב סתם
-    const at = new Date(Math.min(Number(g.at) || Number(f.at) || t0, t0) - 1000);
-    try { fs.utimesSync(to, at, at); } catch {}
-    st.up[rel] = fs.statSync(to).mtimeMs;
-    n++;
+    if (g.ok && typeof g.base64 === 'string') put(rel, g, f);
   }));
-  write(st);
   return { n };
 }
 
@@ -95,6 +107,10 @@ export async function syncUp({ max = 60 } = {}) {
   return { n, skipped: st.skipped, more: Math.max(0, todo.length - max) };
 }
 
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname) && process.argv.includes('--rest')) {
+  await restoreRest();
+  process.exit(0);
+}
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const r = await syncUp();
   console.log(`נשמרו בשרת ${r.n} קבצים${r.skipped?.length ? ` · לא נשמרו (גדולים מדי או שם לא תקין): ${r.skipped.slice(-5).join(', ')}` : ''}${r.more ? ` · נשארו עוד ${r.more} - מריצים שוב` : ''}`);
