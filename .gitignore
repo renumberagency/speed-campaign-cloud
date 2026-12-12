@@ -1,0 +1,10 @@
+.env
+.license.json
+node_modules/
+tmp/
+whatsapp/
+clients/
+engine/
+.cm/
+themes/
+.DS_Store
