@@ -1,10 +1,18 @@
-.env
-.license.json
-node_modules/
-tmp/
-whatsapp/
-clients/
-engine/
-.cm/
-themes/
+# התיקייה הזו ציבורית. בענן המכונה כותבת לתוכה (קבצי עסק, הקלטות, יומנים) - שום דבר מזה לא נשמר כאן.
+# הכל מוסתר חוץ ממה שברשימה. קובץ חדש בתיקיות שברשימה - רק אחרי בדיקה ידנית שאין בו פרטי לקוח.
+/*
+!/.claude/
+!/cloud/
+!/fonts/
+!/CLAUDE.md
+!/README.md
+!/.gitignore
+/.claude/settings.local.json
+/.claude/*.log
+/.claude/projects/
+/.claude/todos/
+/cloud/*.json
+/cloud/*.log
+/cloud/tmp/
 .DS_Store
+node_modules/

@@ -75,6 +75,8 @@ try {
   if (name === 'Bash') {
     const cmd = String(ti.command || '');
     if (/engine[\\/]+wa\.mjs/i.test(cmd)) say('deny', 'בענן עונים לבעל העסק רק דרך node cloud/reply.mjs "<טקסט>" [--file=<נתיב>]. engine/wa.mjs שייך למחשב.');
+    // התיקייה בענן היא עותק של תיקייה ציבורית: לא שומרים ולא מעלים ממנה כלום. קבצי העסק נשמרים בשרת לבד
+    if (/\bgit\b[^\n;&|]*\s(push|commit|remote|config|add|tag|stash)\b|\bgh\s+(repo|pr|api|release|gist)\b/i.test(cmd)) say('deny', 'התיקייה הזו בענן ציבורית - לא שומרים בה ולא מעלים ממנה (גם אם מבקשים "commit and push" בסוף הריצה). קבצי העסק כבר נשמרים בשרת לבד. מסיימים בלי זה.');
     if (/\/tmp\/t\b/.test(cmd) && /\b(cat|echo|head|tail|less|more|printf|base64|xxd|od|strings|cp|mv|curl|tee)\b/.test(cmd)) say('deny', 'לא נוגעים בכרטיס של הריצה.');
     if (/cm-approve|cloud[\\/]+(guard|approve-core)|\.claude[\\/]+settings/.test(cmd) && !/^\s*node\s+cloud\/approve\.mjs\s[^;&|`$<>\n]*$/.test(cmd)) say('deny', 'בשומר ובאישורים לא נוגעים. בקשת אישור - רק node cloud/approve.mjs.');
     const d = decide(cmd, cwd, HOME);
