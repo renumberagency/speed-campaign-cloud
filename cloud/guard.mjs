@@ -69,7 +69,8 @@ try {
   }
 
   const { decide, decideTool } = await import(new URL('./guard-core.mjs', import.meta.url));
-  const { HOME } = await import(new URL('../engine/lib/env.mjs', import.meta.url));
+  // כמו engine/lib/env.mjs - בלי לטעון אותו: בתחילת ריצה המכונה עוד לא ירדה מהשרת
+  const HOME = process.env.CM_HOME || path.join((await import('node:os')).homedir(), 'campaign-machine');
 
   if (name === 'Bash') {
     const cmd = String(ti.command || '');
