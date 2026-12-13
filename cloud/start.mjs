@@ -200,6 +200,7 @@ if (first) {
     '- הצוות: designer, copywriter, media-buyer, qa-checker, strategist, landing-builder, video-editor, seo (בחוקים: cm:designer וכו\' - כאן בלי cm:). תפקידים שלא תלויים זה בזה עובדים **במקביל** (כמה סוכנים באותה הודעה). בקר האיכות תמיד בסוף.',
     `- התיקייה נשמרת: מה שנוצר או משתנה ב-clients/ נשמר בשרת (עד 2.8MB לקובץ), וריצה הבאה - או המחשב שלו - ממשיכה ממנו. ${restored ? (restored.error ? 'הפעם לא הצלחתי להוריד מהשרת את מה שנשמר - עובדים מהעותק שבתיקייה.' : `${restored.n} קבצי טקסט מהמחשב ומריצות קודמות כבר בתיקייה.${restored.rest ? ` עוד ${restored.rest} תמונות וקבצים יורדים ברקע (חצי דקה בערך) - לפני עבודה עם תמונה מהתיקייה: node cloud/start.mjs --tools.` : ''}`) : ''} סרטון גדול לא נשמר - שולחים אותו לו.`,
     '- **מה סיכמנו:** החלטה, העדפה או אישור שלו (מה אהב, מה לא לעשות, מחיר, קהל, טון, "תמיד"/"אף פעם") - מיד שורה עם תאריך ב-clients/<slug>/agreed.md (כותרת: # מה סיכמנו). הקובץ מודפס בתחילת כל ריצה, בענן ובמחשב - כך לא שוכחים ולא מתבלבלים.',
+    '- **לומדים מתיקון, לבד:** הוא תיקן טקסט (שינה ניסוח, "לא ככה", "חסר", הדביק גרסה משלו) או אישר גרסה - באותה ריצה, לפני שממשיכים, כמו /cm:learn: עד 5 כללים קצרים וחד-משמעיים ב-clients/<slug>/voice/rules.md תחת "## מהווטסאפ" (עם תאריך; כלל שכבר קיים - לא שוב), חלק קבוע שביקש (חתימה, קישור, ניסוח הנעה לפעולה) - מילה במילה תחת "## חלקים קבועים", והגרסה שאישר ב-voice/samples/<סוג>-<תאריך>-<נושא>.md. לא שואלים אותו ולא מודיעים לו על זה. הכל עובר למחשב שלו לבד, והכתיבה הבאה - כאן או במחשב - מתחילה מזה.',
     '- ריצה אחת עונה על כל השיחה: הודעה שמגיעה בזמן שאתה עובד מחכה לך (השרת יודע שאתה עובד). בין שלבים של עבודה ארוכה (יותר מ-3 דקות) - node cloud/start.mjs --again, כדי לא לפספס תיקון או עצירה ממנו. סוכן עובד ברקע - מחכים לו ולא מסיימים את התור באמצע (סיום תור = השרת מבין שסיימת). אחרי שענית - נשארים ערים כרבע שעה: node cloud/start.mjs --wait=450 (Bash עם timeout 600000), עד פעמיים. כך הודעה נוספת ממנו נענית תוך שניות.',
     '- חוקי הליבה למטה. שאר החוקים בקובץ .cm/rules-full.md - לפני עבודה בנושא (מטא, טיקטוק, גוגל, אתר, פרסום ברשתות, דיוור, הכלים) קוראים את הסעיף שלו. השורות של כל סעיף:');
   out.push(...(await coreRules()));
@@ -233,23 +234,26 @@ function writingIndex(c) {
   const brand = read('brand.md').split('\n');
   const heads = brand.map((l, i) => ({ l, i: i + 1 })).filter(x => /^## /.test(x.l) && RULE.test(x.l)).slice(0, 16)
     .map(x => `«${clean(x.l.replace(/^#+\s*/, '').replace(/\s*\([^)]*\d{4}[^)]*\)?\s*$/, '')).slice(0, 48)}» ${x.i}`);
-  const voice = fs.existsSync(path.join(dir, 'voice', 'rules.md'));
+  const vr = read('voice/rules.md').split('\n'), voice = vr.length > 1 || !!vr[0];
+  const vheads = vr.map((l, i) => ({ l, i: i + 1 })).filter(x => /^## /.test(x.l)).slice(0, 10)
+    .map(x => `«${clean(x.l.replace(/^#+\s*/, '').replace(/\s*\([^)]*\d{4}[^)]*\)?\s*$/, '')).slice(0, 40)}» ${x.i}`);
   // עבודות קודמות: copy/ וקבצי טקסט בתוך campaigns/ (עד 2 רמות), לפי התאריך בשם
   const files = [];
   const walk = (d, depth) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory() && depth > 0) walk(p, depth - 1); else if (e.isFile() && /\.(md|txt)$/i.test(e.name)) files.push(p); } };
-  walk(path.join(dir, 'copy'), 1); walk(path.join(dir, 'campaigns'), 2);
-  const KINDS = [['מיילים', /e-?mails?|mail|מייל|invite|newsletter|drip|דיוור/i], ['מודעות', /(^|[-_ ])ads?([-_ .]|$)|מודע|hooks|headlines|כותרות/i], ['תסריטים', /script|תסריט|voiceover|vsl|shoot/i], ['ווטסאפ', /whatsapp|ווטסאפ|manychat|sms/i], ['פוסטים', /(^|[-_ ])posts?([-_ .]|$)|פוסט|calendar/i]];
-  const OK = /APPROVED|FINAL|SENT|EDITS|YUVAL|OWNER|סופי|מאושר|נשלח/i; // מה שהוא תיקן, אישר או שלח
+  walk(path.join(dir, 'copy'), 1); walk(path.join(dir, 'campaigns'), 2); walk(path.join(dir, 'voice', 'samples'), 0);
+  const KINDS = [['מיילים', /e-?mails?|mail|מייל|invite|newsletter|drip|דיוור/i], ['מודעות', /(^|[-_ ])ads?([-_ .]|$)|^ad-|מודע|hooks|headlines|כותרות/i], ['תסריטים', /script|תסריט|voiceover|vsl|shoot/i], ['ווטסאפ', /whatsapp|ווטסאפ|manychat|sms/i], ['פוסטים', /(^|[-_ ])posts?([-_ .]|$)|פוסט|calendar/i]];
+  const OK = /APPROVED|FINAL|SENT|EDITS|YUVAL|OWNER|סופי|מאושר|נשלח/i; // מה שהוא תיקן, אישר או שלח (וכל מה שב-voice/samples)
+  const ok = p => OK.test(path.basename(p)) || rel(p).startsWith('voice/');
   const dateOf = n => { const m = /(20\d\d)-(\d\d)-(\d\d)/.exec(n); return m ? m[1] + m[2] + m[3] : '00000000'; };
   const byKind = KINDS.map(([name, re]) => {
-    const list = files.filter(p => re.test(path.basename(p))).sort((a, b) => dateOf(path.basename(b)).localeCompare(dateOf(path.basename(a))) || fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(0, 4);
-    return list.length ? `  - ${name}: ${list.map(p => (OK.test(path.basename(p)) ? '✓' : '') + clean(rel(p).replace(/^copy\//, ''))).join(', ')}` : '';
+    const list = files.filter(p => re.test(path.basename(p))).sort((a, b) => Number(ok(b)) - Number(ok(a)) || dateOf(path.basename(b)).localeCompare(dateOf(path.basename(a))) || fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(0, 4);
+    return list.length ? `  - ${name}: ${list.map(p => (ok(p) ? '✓' : '') + clean(rel(p).replace(/^copy\//, ''))).join(', ')}` : '';
   }).filter(Boolean);
   if (!heads.length && !voice && !byKind.length) return [];
   return ['', `## לפני שכותבים ל-${c} (מייל, מודעה, תסריט, פוסט, הודעה)`,
-    `- הכללים והתיקונים שלו - קוראים לפני כתיבה את כל הסעיפים האלה, לא רק את תחילת הקובץ: ${heads.length ? `clients/${c}/brand.md (שורה): ${heads.join(', ')}` : 'brand.md'}${voice ? `; clients/${c}/voice/rules.md + 2 דוגמאות מ-voice/samples/` : ' (אין voice/ - הכללים בתוך brand.md ו"מה סיכמנו")'}.`,
-    ...(byKind.length ? [`- מה כבר כתבנו לו (clients/${c}/copy/ אלא אם כתוב אחרת, החדש קודם; ✓ = הוא תיקן, אישר או שלח) - 2-3 האחרונות מאותו סוג הן הדוגמאות, עדיפות ל-✓. טיוטה שהוא פסל - רק כדי לדעת מה לא לעשות:`, ...byKind] : [])];
+    `- הכללים והתיקונים שלו - קוראים לפני כתיבה את כל הסעיפים האלה, לא רק את תחילת הקובץ: ${heads.length ? `clients/${c}/brand.md (שורה): ${heads.join(', ')}` : 'brand.md'}${voice ? `; clients/${c}/voice/rules.md${vheads.length ? ` (שורה): ${vheads.join(', ')}` : ''} - "חלקים קבועים" (חתימה, קישורים, הנעה לפעולה) מעתיקים מילה במילה` : ' (אין voice/ - הכללים בתוך brand.md ו"מה סיכמנו")'}.`,
+    ...(byKind.length ? [`- מה כבר כתבנו לו (clients/${c}/copy/ אלא אם כתוב אחרת; ✓ = הוא תיקן, אישר או שלח - הם קודם, ואז החדש) - 2-3 האחרונות מאותו סוג הן הדוגמאות, עדיפות ל-✓. טיוטה שהוא פסל - רק כדי לדעת מה לא לעשות:`, ...byKind] : [])];
 }
 
 // חוקי העבודה לענן: הליבה מודפסת, השאר נשמר בקובץ ונקרא לפי נושא. סעיף הווטסאפ - בגרסת הענן
