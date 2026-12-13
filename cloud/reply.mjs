@@ -8,6 +8,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { D, api, readTicket } from './lib.mjs';
+import { notePromise } from './promise.mjs';
 
 const MB = 1024 * 1024, PART = 2.8 * MB, MAX = 16 * MB;
 const args = process.argv.slice(2);
@@ -82,10 +83,12 @@ if (file) {
   for (const p of parts) { const r = await send({ text: p }); if (!r.ok) { console.log(`✗ ${r.message}`); process.exit(2); } sent++; }
   const r = await send({ text: caption, file });
   if (!r.ok) { console.log(`✗ ${r.message}`); process.exit(2); }
+  notePromise(text, true);
   console.log(`✓ נשלח ל-${r.to} (${sent + 1} הודעות, כולל הקובץ)`);
 } else {
   if (!parts.length) { console.log('✗ אין מה לשלוח.'); process.exit(2); }
   let to = '';
   for (const p of parts) { const r = await send({ text: p }); if (!r.ok) { console.log(`✗ ${r.message}`); process.exit(2); } to = r.to; sent++; }
+  notePromise(text, false);
   console.log(`✓ נשלח ל-${to} (${sent} הודעות)`);
 }

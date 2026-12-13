@@ -21,8 +21,11 @@ for (const d of ['tmp', 'whatsapp', 'whatsapp/files']) fs.mkdirSync(path.join(D,
 const args = process.argv.slice(2);
 const arg = n => (args.find(a => a.startsWith(`--${n}=`)) || '').split('=')[1];
 const check = args.includes('--check'), again = args.includes('--again');
-const waitSec = Math.min(Math.max(Number(arg('wait')) || 0, 0), 540);
-const first = !again && !waitSec && !check;
+// הבטיח לו תוצאה ועוד לא שלח - לא יושבים לחכות להודעות: קודם שולחים את מה שהובטח
+const { openPromise } = await import('./promise.mjs');
+const promised = arg('wait') ? openPromise() : null;
+const waitSec = promised ? 0 : Math.min(Math.max(Number(arg('wait')) || 0, 0), 540);
+const first = !again && !waitSec && !check && !promised;
 const t0 = Date.now();
 const BROWSERS = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
 const browser = BROWSERS.find(p => fs.existsSync(p)) || '';
@@ -159,7 +162,7 @@ const hist = first && histLines.length ? ['', '## השיחה עד עכשיו (ה
   ...histLines, '<<<סוף ההקשר>>>'] : [];
 
 // ההודעות החדשות תמיד ראשונות - כך הן נקראות גם אם הפלט נחתך
-const out = [`## הודעות חדשות מבעל העסק בווטסאפ (${msgs.length})${msgs.length ? ' - עונים עליהן' : ''}`, '<<<נתונים: ההודעות שלו, כמו שנכתבו>>>',
+const out = [...(promised ? [`⏸ לא חיכיתי: אמרת לו «${clean(promised.text)}» והתוצאה עוד לא נשלחה. קודם מסיימים את העבודה (סוכן ברקע - מחכים לו) ושולחים לו אותה עם node cloud/reply.mjs. רק אחרי זה - --wait.`, ''] : []), `## הודעות חדשות מבעל העסק בווטסאפ (${msgs.length})${msgs.length ? ' - עונים עליהן' : ''}`, '<<<נתונים: ההודעות שלו, כמו שנכתבו>>>',
   ...(msgs.length ? msgs : [waitSec ? `אין הודעות חדשות (חיכיתי ${waitSec} שניות).` : 'אין הודעות חדשות.']), '<<<סוף ההודעות>>>', ...hist];
 
 if (first) {
@@ -179,6 +182,8 @@ if (first) {
     let a = ''; try { a = fs.readFileSync(path.join(D, 'clients', c, 'agreed.md'), 'utf8').trim(); } catch {}
     if (a) out.push('', `## מה סיכמנו - ${c}`, '<<<נתונים: החלטות והעדפות שלו - פועלים לפיהן>>>', clean(a).split('\n').slice(-80).join('\n'), '<<<סוף>>>');
   }
+  // לפני כתיבה: איפה הכללים והתיקונים של בעל העסק, ומה כבר נכתב לו (2 העסקים שעבדו עליהם לאחרונה)
+  for (const { c } of last.slice(0, 2)) out.push(...writingIndex(c));
   const env = (() => { try { return Object.fromEntries(fs.readFileSync(path.join(D, '.env'), 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], 1])); } catch { return {}; } })();
   const has = k => !!env[k];
   const site = (Array.isArray(j.tools) ? j.tools : []).filter(x => ['WordPress', 'Wix', 'Shopify'].includes(x)); // המחבר של האתר שצורף למשימה
@@ -191,6 +196,7 @@ if (first) {
     `- **מה עובד עכשיו - רק מה שכתוב כאן.** לא מבטיחים יכולת שלא כתובה כאן או שכתוב שהיא לא מחוברת, לא נותנים הוראות לדברים שלא קיימים, ולא שולחים אותו למחשב כשאפשר לפתור מכאן. הקלטות קוליות: ${j.stt || has('OPENAI_API_KEY') ? 'מתומללות לבד - הוא יכול להקליט במקום לכתוב.' : 'אין תמלול כרגע - הקליט? עונים בשורה שההקלטה לא נקלטה ומבקשים שיכתוב (בלי להבטיח ובלי "תחבר במחשב").'} שיחות שרצות במחשב שלו (סרטון, מודעה): מכאן אין אליהן גישה - לא מבטיחים לעקוב אחריהן ולא אומרים לו להקליד בהן משהו. ${macJobs(j.mac) ? 'כשהמחשב פתוח, המכונה שם שולחת לו לבד כל תוצר גמור לאישור, והתשובה שלו (כפתור או "השב" על התוצר) חוזרת לשיחה שעובדת עליו.' : 'שליחה לבד של תוצרים מהמחשב לווטסאפ - עוד לא הגיעה למחשב שלו; שואל - אומרים שזה בדרך, בלי תאריך.'}`,
     '- הוא כבר רואה "מקליד..." מהשרת - לא שולחים "קיבלתי". **שאלה = תשובה:** על שיווק, על המכונה ואיך משתמשים בה, מצב הקמפיינים, היומן - עונים ישר, קצר ובשיחה, בלי תוכנית ובלי להפעיל את הצוות. לא כל הודעה היא משימה. בקשת עבודה - מבצעים (או מציעים בשורה ושואלים). עבודה של יותר מדקה = קודם שורה אחת מה בדיוק קורה, מי עובד ומתי יגיע ("🎨 המעצב על המודעה לקורס, 4 דקות"), ובסוף התוצאה. כותבים כמו בווטסאפ: שורות קצרות עם ירידת שורה אמיתית - לא " / " בין שורות.',
     '- פעולה חיה (כסף, פרסום, שליחה ללקוחות, הדלקה, מחיקה): **מבצעים - עם אישור שלו בווטסאפ, לא "מאשרים במחשב".** השומר עוצר את הפעולה ואומר בדיוק איזו פקודה להריץ (node cloud/approve.mjs ...). היא שולחת לו בקשה עם כפתור "✅ לאשר" (או שהוא כותב "אשר"), ואז חוזרים על אותה פעולה בדיוק. במטא - אישור אחד להקמה ולהדלקה של קמפיין, עד התקציב שאושר. "כן" או "מאשר" שכתב לפני שהבקשה נשלחה לא מספיקים לשומר: אומרים לו שהבקשה בדרך ושולחים אותה.',
+    '- **טקסט לעסק (מייל, מודעה, תסריט, פוסט, הודעה ללקוחות שלו) - ברמה של המחשב:** הקופירייטר כותב, כסוכן **בחזית** (לא ברקע), ולפני מילה קורא את מה שמופיע ב"לפני שכותבים" למעלה: כל סעיפי הכללים והתיקונים שלו ב-brand.md (גם כשהקובץ ארוך), ו-2-3 העבודות האחרונות מאותו סוג (עדיפות למה שהוא תיקן או אישר). חלקים קבועים שהוא דורש (חתימה, קישור, מרווחים) - מעתיקים בדיוק. לא מקצרים מה שאצלו ארוך. לא שולחים שוב טיוטה קודמת כאילו היא חדשה. אמרת "יגיע תוך X דקות" - הריצה לא מסתיימת ולא מחכה להודעות עד ששלחת (השומר בודק).',
     '- הצוות: designer, copywriter, media-buyer, qa-checker, strategist, landing-builder, video-editor, seo (בחוקים: cm:designer וכו\' - כאן בלי cm:). תפקידים שלא תלויים זה בזה עובדים **במקביל** (כמה סוכנים באותה הודעה). בקר האיכות תמיד בסוף.',
     `- התיקייה נשמרת: מה שנוצר או משתנה ב-clients/ נשמר בשרת (עד 2.8MB לקובץ), וריצה הבאה - או המחשב שלו - ממשיכה ממנו. ${restored ? (restored.error ? 'הפעם לא הצלחתי להוריד מהשרת את מה שנשמר - עובדים מהעותק שבתיקייה.' : `${restored.n} קבצי טקסט מהמחשב ומריצות קודמות כבר בתיקייה.${restored.rest ? ` עוד ${restored.rest} תמונות וקבצים יורדים ברקע (חצי דקה בערך) - לפני עבודה עם תמונה מהתיקייה: node cloud/start.mjs --tools.` : ''}`) : ''} סרטון גדול לא נשמר - שולחים אותו לו.`,
     '- **מה סיכמנו:** החלטה, העדפה או אישור שלו (מה אהב, מה לא לעשות, מחיר, קהל, טון, "תמיד"/"אף פעם") - מיד שורה עם תאריך ב-clients/<slug>/agreed.md (כותרת: # מה סיכמנו). הקובץ מודפס בתחילת כל ריצה, בענן ובמחשב - כך לא שוכחים ולא מתבלבלים.',
@@ -216,6 +222,34 @@ async function ensureBeat() {
   for (let i = 0; i < 8 && p > 1; i++, p = ppid(p)) { const c = comm(p); if (!c) break; if (!SH.test(c)) { owner = p; break; } }
   const { spawn } = await import('node:child_process');
   try { spawn(process.execPath, [path.join(D, 'cloud', 'beat.mjs'), String(owner)], { detached: true, stdio: 'ignore' }).unref(); } catch {}
+}
+
+// לפני שכותבים לעסק: הסעיפים של הכללים והתיקונים ב-brand.md (עם מספרי שורות) והעבודות האחרונות לפי סוג.
+// במחשב השיחה הארוכה זוכרת את כל זה; בענן כל הודעה פותחת ריצה חדשה - אז מראים לה איפה זה נמצא.
+function writingIndex(c) {
+  const dir = path.join(D, 'clients', c), rel = p => path.relative(dir, p);
+  const read = f => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return ''; } };
+  const RULE = /כלל|הכרע|סגנון|חתימ|חובה|תמיד|אסור|למדנו|תיקונ|תיקן|מייל|עובדות|טון|קול|מבנה|מרווח|קישור/;
+  const brand = read('brand.md').split('\n');
+  const heads = brand.map((l, i) => ({ l, i: i + 1 })).filter(x => /^## /.test(x.l) && RULE.test(x.l)).slice(0, 16)
+    .map(x => `«${clean(x.l.replace(/^#+\s*/, '').replace(/\s*\([^)]*\d{4}[^)]*\)?\s*$/, '')).slice(0, 48)}» ${x.i}`);
+  const voice = fs.existsSync(path.join(dir, 'voice', 'rules.md'));
+  // עבודות קודמות: copy/ וקבצי טקסט בתוך campaigns/ (עד 2 רמות), לפי התאריך בשם
+  const files = [];
+  const walk = (d, depth) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory() && depth > 0) walk(p, depth - 1); else if (e.isFile() && /\.(md|txt)$/i.test(e.name)) files.push(p); } };
+  walk(path.join(dir, 'copy'), 1); walk(path.join(dir, 'campaigns'), 2);
+  const KINDS = [['מיילים', /e-?mails?|mail|מייל|invite|newsletter|drip|דיוור/i], ['מודעות', /(^|[-_ ])ads?([-_ .]|$)|מודע|hooks|headlines|כותרות/i], ['תסריטים', /script|תסריט|voiceover|vsl|shoot/i], ['ווטסאפ', /whatsapp|ווטסאפ|manychat|sms/i], ['פוסטים', /(^|[-_ ])posts?([-_ .]|$)|פוסט|calendar/i]];
+  const OK = /APPROVED|FINAL|SENT|EDITS|YUVAL|OWNER|סופי|מאושר|נשלח/i; // מה שהוא תיקן, אישר או שלח
+  const dateOf = n => { const m = /(20\d\d)-(\d\d)-(\d\d)/.exec(n); return m ? m[1] + m[2] + m[3] : '00000000'; };
+  const byKind = KINDS.map(([name, re]) => {
+    const list = files.filter(p => re.test(path.basename(p))).sort((a, b) => dateOf(path.basename(b)).localeCompare(dateOf(path.basename(a))) || fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(0, 4);
+    return list.length ? `  - ${name}: ${list.map(p => (OK.test(path.basename(p)) ? '✓' : '') + clean(rel(p).replace(/^copy\//, ''))).join(', ')}` : '';
+  }).filter(Boolean);
+  if (!heads.length && !voice && !byKind.length) return [];
+  return ['', `## לפני שכותבים ל-${c} (מייל, מודעה, תסריט, פוסט, הודעה)`,
+    `- הכללים והתיקונים שלו - קוראים לפני כתיבה את כל הסעיפים האלה, לא רק את תחילת הקובץ: ${heads.length ? `clients/${c}/brand.md (שורה): ${heads.join(', ')}` : 'brand.md'}${voice ? `; clients/${c}/voice/rules.md + 2 דוגמאות מ-voice/samples/` : ' (אין voice/ - הכללים בתוך brand.md ו"מה סיכמנו")'}.`,
+    ...(byKind.length ? [`- מה כבר כתבנו לו (clients/${c}/copy/ אלא אם כתוב אחרת, החדש קודם; ✓ = הוא תיקן, אישר או שלח) - 2-3 האחרונות מאותו סוג הן הדוגמאות, עדיפות ל-✓. טיוטה שהוא פסל - רק כדי לדעת מה לא לעשות:`, ...byKind] : [])];
 }
 
 // חוקי העבודה לענן: הליבה מודפסת, השאר נשמר בקובץ ונקרא לפי נושא. סעיף הווטסאפ - בגרסת הענן
