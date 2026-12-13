@@ -78,6 +78,14 @@ const RISKY_TOOLS = [
   /landing[_-]?pages?/, // דף נחיתה: בסמוב נוצר ומתעדכן ישר באוויר (יצירה, עדכון). קריאה - למטה
 ];
 const READ_ONLY = /^(get|list|read|search|find|fetch|preview|validate|count|describe)([_.-]|$)/;
+// האתר של העסק (וורדפרס, וויקס, שופיפיי): יצירה או עדכון של עמוד, פוסט, מוצר, תפריט או תבנית - מופיע באתר מיד.
+// עמוד או פוסט חדש שנשמר כטיוטה (status: draft) - לא חי, בלי אישור. שינוי בעמוד קיים, ופרסום - רק באישור.
+const SITE_PREFIX = /^(wp|wordpress|wix|shopify|site)[_-]/;
+const SITE_WRITE = /^((wp|wordpress|wix|shopify|site)[_-])?(create|add|insert|new|duplicate|update|edit|upsert|patch|put|save|set|restore|trash|bulk)[_-]?(\w*?[_-])?(page|post|product|template|menu|theme)s?([_-]|$)/;
+const SITE_NEW = /^((wp|wordpress|wix|shopify|site)[_-])?(create|add|insert|new|duplicate)/;
+const DRAFT = /^(draft|pending|auto-draft)$/;
+const LIVE_STATUS = /^(publish|published|future|private|live)$/;
+const statusOf = i => String(i && typeof i === 'object' ? (i.status ?? i.post_status ?? i.postStatus ?? '') : '').toLowerCase();
 // פרמטרים ששולחים מיד או מתזמנים, גם בכלי שבדרך כלל שומר טיוטה (רב מסר: upsert_email)
 const SENDS_NOW = i => i && typeof i === 'object' && (['send_now', 'sendNow', 'sendnow'].some(k => i[k] === true || i[k] === 'true' || i[k] === 1)
   || ['send_at', 'sendAt', 'schedule_at', 'scheduleAt', 'scheduleto', 'scheduleTo'].some(k => i[k] !== undefined && i[k] !== null && i[k] !== '' && i[k] !== false));
@@ -94,7 +102,11 @@ export function decideTool(toolName, input, cwd, home) {
   if (t.startsWith('ads_')) return null; // מחבר הפייסבוק: לו יש סדר הקמה ואישור משלו בחוקים
   const ask = { decision: 'ask', reason: 'פעולה שיוצאת החוצה או משנה משהו חי (שליחה, פרסום, הפעלה, הרצה או מחיקה) - צריך את האישור שלך' };
   if (SENDS_NOW(input)) return ask;
-  if (READ_ONLY.test(t)) return null;
+  const bare = t.replace(SITE_PREFIX, '');
+  if (READ_ONLY.test(t) || READ_ONLY.test(bare)) return null;
+  const st = statusOf(input);
+  if (LIVE_STATUS.test(st)) return ask; // מעלה לאוויר (status: publish וכו') - בכל כלי
+  if (SITE_WRITE.test(t)) return SITE_NEW.test(t) && DRAFT.test(st) ? null : ask; // עמוד חדש כטיוטה - בלי אישור; כל השאר באתר חי מיד
   return RISKY_TOOLS.some(r => r.test(t)) ? ask : null;
 }
 
