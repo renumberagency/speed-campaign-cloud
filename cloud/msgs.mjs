@@ -29,16 +29,26 @@ export async function present(m, waitTools = async () => true) {
   if (m.type === 'text') return `${head} «${clean(m.text).slice(0, 3000)}»${q}`;
   const kind = KIND[m.type] || 'קובץ';
   const cap = m.text ? ` עם כיתוב: «${clean(m.text).slice(0, 1000)}»` : '';
+  // הקלטה: קודם התמלול של ספיד קמפיין בשרת - עובד לכל לקוח, בלי מפתח משלו ובלי לחכות לכלים
+  const audioish = m.type === 'audio' || /\.(ogg|oga|opus|mp3|m4a|wav|aac)$/i.test(String(m.fileName || ''));
+  if (audioish && m.file) {
+    const t = await api('transcribe', { id: m.id }, { timeout: 70000 }).catch(() => ({ ok: false }));
+    if (t.ok && String(t.text || '').trim()) return `${head} [הקלטה קולית, תמלול:] «${clean(t.text).slice(0, 3000)}»${q}`;
+  }
   const d = m.file ? await download(m).catch(e => ({ err: e.message })) : { err: 'אין קובץ' };
   if (d.err) return `${head} [${kind} - לא הצלחתי להוריד אותו: ${clean(d.err).slice(0, 120)}. מבקשים ממנו לשלוח שוב או לכתוב במילים]${cap}${q}`;
   // הקלטה קולית - וגם קובץ שמע שנשלח כמסמך (מהמחשב, או הקלטה שהועברה כקובץ)
   if (m.type === 'audio' || /\.(ogg|opus|mp3|m4a|wav|aac)$/i.test(d.file)) {
+    // אין תמלול בשרת: במפתח OpenAI של הלקוח, אם יש. אין - תשובה כנה, בלי להבטיח ובלי לשלוח אותו למחשב
+    const NONE = `${head} [הקלטה - אין תמלול כרגע. עונים לו בשורה שההקלטה לא נקלטה ומבקשים שיכתוב את זה. לא מבטיחים שזה יסתדר ולא שולחים אותו לחבר משהו במחשב. הקובץ: ${d.file}]${q}`;
+    let hasKey = false; try { hasKey = /^OPENAI_API_KEY=./m.test(fs.readFileSync(path.join(D, '.env'), 'utf8')); } catch {}
+    if (!hasKey) return NONE;
     try {
       await waitTools(90);
       const { transcribe } = await import(pathToFileURL(path.join(D, 'engine/video.mjs')).href);
       const t = String((await transcribe(d.file))?.text || '').trim();
       if (t) return `${head} [הקלטה קולית, תמלול:] «${clean(t).slice(0, 3000)}»${q}`;
-    } catch (e) { return `${head} [הקלטה - התמלול לא הצליח: ${clean(String(e.message).split('\n')[0]).slice(0, 160)}. הקובץ: ${d.file}]${q}`; }
+    } catch { return NONE; }
   }
   return `${head} [${kind}: ${d.file}]${cap}${q}`;
 }
