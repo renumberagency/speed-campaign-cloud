@@ -6,6 +6,7 @@
 //    מחיקה - אישור לפעולה עצמה.
 // 3. מחברים אחרים (ג'ימייל, יומן, טיקטוק, מטריקול...): קריאה וטיוטות - חופשי. שליחה, פרסום, הזמנת אנשים, מחיקה,
 //    וכל כתיבה בטיקטוק - אישור לפעולה עצמה.
+//    מחבר שהמכונה לא מכירה (מערכת דיוור, מייק, ורסל - כל מחבר של בעל העסק, 17.12): קריאה - חופשי. כל השאר - אישור לפעולה עצמה.
 // 4. לא נוגעים בשומר, בהגדרות ובאישורים. הכלי של הווטסאפ של המחשב (engine/wa.mjs) לא רץ כאן.
 // בכל תקלה בשומר עצמו: עוצרים את הפעולה (בענן עדיף לא לעשות מאשר לעשות בטעות).
 import fs from 'node:fs';
@@ -92,6 +93,12 @@ try {
     const d = decideTool(name, ti, cwd, HOME);
     if (d?.decision === 'ask') exact(name, ti);
     const READ = /^(get|list|read|search|find|fetch|preview|validate|count|describe|query|suggest|download|export|resolve|help|who_am_i)(_|$)|_(get|list|read)$|^capabilities_(describe|discover|invoke_read)$/;
+    // המחברים שהמכונה מכירה בשם הקבוע שלהם במשימה (cloud-connect.mjs). כל מחבר אחר - רק קריאה בלי אישור
+    const KNOWN = /^(Google_Calendar|Gmail|Google_Drive|Canva|Metricool|TikTok_for_Business|WordPress|Wix|Shopify)$/;
+    if (!KNOWN.test(server)) {
+      if (/^(get|list|read|search|find|fetch|preview|validate|count|describe|query|suggest|download|export|resolve|help|who_am_i|check|lookup|view|show|retrieve|estimate)(_|$)|_(get|read)$|^capabilities_(describe|discover|invoke_read)$/.test(snake)) allow();
+      exact(name, ti);
+    }
     if (READ.test(snake)) allow();
     if (/tiktok/i.test(server)) exact(name, ti); // טיקטוק: כל כתיבה (קמפיין, תקציב, הדלקה, הרצת כלי) - כסף
     if (/(^|_)(send|reply|forward|share|invite|post|posts|scheduled?|boost|respond|publish|unpublish|delete|trash|remove|activate|deactivate|unsubscribe|execute|run|write|status|budget|transfer|pay|payment|charge|refund|order|purchase|buy|control)(_|$)/.test(snake)) exact(name, ti);
